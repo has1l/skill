@@ -12,62 +12,64 @@ r.post('/me', async (req, res) => {
   try {
     const { initData } = req.body;
     const user = await authFromInitData(initData);
-
-    return res.json({
-      ok: true,
-      user: {
-        id: user.id,
-        telegramId: user.telegramId,
-        username: user.username,
-        name: user.name,
-        avatarUrl: user.avatarUrl,
-        city: user.city,
-      }
-    });
+    
+    res.json({ ok: true, user });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'server error';
-    return res.status(401).json({ ok: false, error: message });
+    res.status(401).json({ ok: false, error: message });
   }
 });
 
 /**
- * PUT /api/profile
- * Обновить профиль текущего пользователя
+ * GET /api/users/active-chats/:telegramId
+ * Получить активный чат для пользователя (для бота)
  */
-r.put('/profile', async (req, res) => {
+r.get('/active-chats/:telegramId', async (req, res) => {
   try {
-    const { initData, name, city, avatarUrl } = req.body;
-    const user = await authFromInitData(initData);
+    const telegramId = req.params.telegramId;
 
-    // Обновляем только переданные поля
-    const updateData: any = {};
-    if (name !== undefined) updateData.name = name;
-    if (city !== undefined) updateData.city = city;
-    if (avatarUrl !== undefined) updateData.avatarUrl = avatarUrl;
-
-    const updatedUser = await prisma.user.update({
-      where: { id: user.id },
-      data: updateData
+    const user = await prisma.user.findUnique({
+      where: { telegramId: telegramId }
     });
 
-    return res.json({
+    if (!user) {
+      return res.json({ ok: false });
+    }
+
+    const activeSession = await prisma.sessionRequest.findFirst({
+      where: {
+        OR: [
+          { fromUserId: user.id },
+          { toUserId: user.id }
+        ],
+        status: 'NEGOTIATIONS',
+        chatActive: true
+      },
+      include: {
+        from: true,
+        to: true
+      }
+    });
+
+    if (!activeSession) {
+      return res.json({ ok: false });
+    }
+
+    const isFrom = activeSession.fromUserId === user.id;
+    const partner = isFrom ? activeSession.to : activeSession.from;
+
+    res.json({
       ok: true,
-      user: {
-        id: updatedUser.id,
-        telegramId: updatedUser.telegramId,
-        username: updatedUser.username,
-        name: updatedUser.name,
-        avatarUrl: updatedUser.avatarUrl,
-        city: updatedUser.city,
+      chat: {
+        request_id: activeSession.id,
+        partner_telegram_id: partner.telegramId,
+        partner_name: partner.name || partner.username || 'Собеседник'
       }
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'server error';
-    return res.status(401).json({ ok: false, error: message });
+    console.error('Error getting active chat:', error);
+    res.json({ ok: false });
   }
 });
 
 export default r;
-
-
-

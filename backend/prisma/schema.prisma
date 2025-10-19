@@ -32,7 +32,10 @@ model Skill {
   description String?
   tags        String[]
   mode        SkillMode
+  city        String?
+  online      Boolean   @default(true)
   createdAt   DateTime  @default(now())
+  sessionRequests SessionRequest[]
 }
 
 enum SkillMode {
@@ -41,16 +44,35 @@ enum SkillMode {
 }
 
 model SessionRequest {
-  id          Int           @id @default(autoincrement())
-  from        User          @relation("from_requests", fields: [fromUserId], references: [id])
-  fromUserId  Int
-  to          User          @relation("to_requests", fields: [toUserId], references: [id])
-  toUserId    Int
-  status      SessionStatus @default(PENDING)
-  createdAt   DateTime      @default(now())
-  agreedAt    DateTime?
-  events      InteractionEvent[]
-  review      Review?
+  id                  Int           @id @default(autoincrement())
+  from                User          @relation("from_requests", fields: [fromUserId], references: [id])
+  fromUserId          Int
+  to                  User          @relation("to_requests", fields: [toUserId], references: [id])
+  toUserId            Int
+  skill               Skill?        @relation(fields: [skillId], references: [id])
+  skillId             Int?
+  status              SessionStatus @default(PENDING)
+  message             String?
+  scheduledAt         DateTime?
+  scheduledDate       String?       // Дата в формате YYYY-MM-DD
+  scheduledTime       String?       // Время в формате HH:MM
+  format              SessionFormat?
+  location            String?       // Место встречи для OFFLINE
+  chatActive          Boolean       @default(false)  // Активен ли временный чат
+  chatStartedAt       DateTime?     // Когда начался чат
+  chatEndedAt         DateTime?     // Когда закончился чат
+  eventStartedAt      DateTime?     // Когда началось мероприятие
+  eventEndedAt        DateTime?     // Когда закончилось мероприятие
+  reminderSent        Boolean       @default(false)  // Отправлено ли напоминание за 1 час
+  proposedBy          Int?          // Кто предложил дату (fromUserId или toUserId)
+  confirmedByFrom     Boolean       @default(false)  // Подтвердил ли user1
+  confirmedByTo       Boolean       @default(false)  // Подтвердил ли user2
+  completedByFrom     Boolean       @default(false)  // Отметил ли завершение user1
+  completedByTo       Boolean       @default(false)  // Отметил ли завершение user2
+  createdAt           DateTime      @default(now())
+  agreedAt            DateTime?
+  events              InteractionEvent[]
+  review              Review?
 }
 
 model InteractionEvent {
@@ -76,18 +98,45 @@ model Review {
 }
 
 enum SessionStatus {
-  PENDING
-  AGREED
-  REJECTED
-  COMPLETED
+  PENDING          // Заявка отправлена, user2 должен принять/отклонить
+  NEGOTIATIONS     // User2 принял, идут переговоры в чате
+  SCHEDULED        // Встреча назначена, ждем подтверждения
+  CONFIRMED        // Оба подтвердили встречу, ждем начала
+  ACTIVE           // Встреча идет
+  WAITING_COMPLETE // Ждем когда оба отметят завершение
+  COMPLETED        // Встреча завершена
+  CANCELLED        // Отменено
+  // Legacy
+  CHAT             // Legacy
+  AGREED           // Legacy
+  REJECTED         // Legacy
+  ASSIGNED         // Legacy
+  DECLINED         // Legacy
 }
 
 enum EventType {
-  PROPOSAL
-  RESPONSE
-  ACCEPT
-  REJECT
-  CONFIRM
+  PROPOSAL            // Заявка отправлена
+  RESPONSE            // Ответ на заявку
+  ACCEPT              // Принятие
+  REJECT              // Отклонение
+  CHAT_START          // Начало временного чата
+  CHAT_END            // Завершение временного чата
+  SCHEDULE_PROPOSED   // Дата предложена
+  SCHEDULE_CONFIRMED  // Дата подтверждена
+  SCHEDULE_DECLINED   // Дата отклонена
+  EVENT_SCHEDULED     // Мероприятие запланировано
+  EVENT_STARTED       // Мероприятие началось
+  EVENT_ENDED         // Мероприятие завершилось
+  EVENT_CANCELLED     // Мероприятие отменено
+  EVENT_COMPLETED     // Отмечено завершение
+  CANCEL              // Отмена заявки
+  // Legacy
+  CONFIRM             // Legacy
+}
+
+enum SessionFormat {
+  ONLINE
+  OFFLINE
 }
 
 

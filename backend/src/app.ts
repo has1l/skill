@@ -120,7 +120,7 @@ app.get('/api/auth/telegram', (_req, res) =>
 );
 
 // Подключение роутов API
-app.use('/api', usersRouter);
+app.use('/api/users', usersRouter);
 app.use('/api/skills', skillsRouter);
 app.use('/api/search', searchRouter);
 app.use('/api/sessions', sessionsRouter);

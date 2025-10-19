@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { authFromInitData } from '../lib/auth.js';
-import { sendTelegramNotification } from '../lib/telegram.js';
+import { sendTelegramNotification, activateChatBetweenUsers } from '../lib/telegram.js';
 
 const r = Router();
 
@@ -118,12 +118,25 @@ r.post('/respond', async (req, res) => {
       }
     });
 
-    // Отправляем уведомление автору заявки
-    const notificationText = action === 'accept'
-      ? `✅ <b>Заявка принята!</b>\n\n@${user.username || user.name || 'Пользователь'} принял(а) вашу заявку на сессию.\n\nОткройте приложение: https://skilllink.milosecp.beget.tech`
-      : `❌ <b>Заявка отклонена</b>\n\n@${user.username || user.name || 'Пользователь'} отклонил(а) вашу заявку.\n\nОткройте приложение: https://skilllink.milosecp.beget.tech`;
-
-    await sendTelegramNotification(request.from, notificationText);
+    // Отправляем уведомления обоим пользователям
+    if (action === 'accept') {
+      // Активируем чат между пользователями в боте
+      await activateChatBetweenUsers(request.from, request.to);
+      
+      // User1 (автор заявки)
+      await sendTelegramNotification(request.from, 
+        `✅ <b>Заявка принята!</b>\n\n@${user.username || user.name || 'Пользователь'} принял(а) вашу заявку.\n\n💬 <b>Временный чат активирован!</b>\n\nТеперь просто пишите сообщения в этот чат - они будут пересылаться собеседнику.\n\nДля назначения встречи откройте приложение.`
+      );
+      
+      // User2 (принявший заявку)
+      await sendTelegramNotification(request.to, 
+        `✅ <b>Вы приняли заявку!</b>\n\n💬 <b>Временный чат активирован!</b>\n\nТеперь просто пишите сообщения в этот чат для обсуждения деталей встречи.\n\nДля назначения встречи откройте приложение.`
+      );
+    } else {
+      await sendTelegramNotification(request.from, 
+        `❌ <b>Заявка отклонена</b>\n\n@${user.username || user.name || 'Пользователь'} отклонил(а) вашу заявку.`
+      );
+    }
 
     return res.json({ ok: true, request: updatedRequest });
   } catch (error) {
@@ -151,7 +164,15 @@ r.get('/my', async (req, res) => {
             username: true,
             name: true,
             avatarUrl: true,
-            city: true
+            city: true,
+            telegramId: true
+          }
+        },
+        skill: {
+          select: {
+            id: true,
+            title: true,
+            mode: true
           }
         },
         events: true
@@ -169,7 +190,15 @@ r.get('/my', async (req, res) => {
             username: true,
             name: true,
             avatarUrl: true,
-            city: true
+            city: true,
+            telegramId: true
+          }
+        },
+        skill: {
+          select: {
+            id: true,
+            title: true,
+            mode: true
           }
         },
         events: true
@@ -177,10 +206,33 @@ r.get('/my', async (req, res) => {
       orderBy: { createdAt: 'desc' }
     });
 
+    // Группируем по статусам
+    const incomingByStatus = {
+      pending: incoming.filter(s => s.status === 'PENDING'),
+      negotiations: incoming.filter(s => s.status === 'NEGOTIATIONS'),
+      scheduled: incoming.filter(s => s.status === 'SCHEDULED'),
+      confirmed: incoming.filter(s => s.status === 'CONFIRMED'),
+      active: incoming.filter(s => s.status === 'ACTIVE'),
+      waiting_complete: incoming.filter(s => s.status === 'WAITING_COMPLETE'),
+      completed: incoming.filter(s => s.status === 'COMPLETED'),
+      cancelled: incoming.filter(s => s.status === 'CANCELLED')
+    };
+
+    const outgoingByStatus = {
+      pending: outgoing.filter(s => s.status === 'PENDING'),
+      negotiations: outgoing.filter(s => s.status === 'NEGOTIATIONS'),
+      scheduled: outgoing.filter(s => s.status === 'SCHEDULED'),
+      confirmed: outgoing.filter(s => s.status === 'CONFIRMED'),
+      active: outgoing.filter(s => s.status === 'ACTIVE'),
+      waiting_complete: outgoing.filter(s => s.status === 'WAITING_COMPLETE'),
+      completed: outgoing.filter(s => s.status === 'COMPLETED'),
+      cancelled: outgoing.filter(s => s.status === 'CANCELLED')
+    };
+
     return res.json({
       ok: true,
-      incoming,
-      outgoing
+      incoming: incomingByStatus,
+      outgoing: outgoingByStatus
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'server error';
